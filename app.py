@@ -1,4 +1,3 @@
-import math
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -149,85 +148,208 @@ def format_compact_pmt(pmt: float) -> str:
     return f"¥{pmt:,.0f}/m"
 
 
-def build_multi_rate_breakdown_chart(
+def _compute_breakdown_series(
     target_fv: float,
     initial_pv: float,
-    selected_rates: list[tuple[str, float]],
+    annual_rate: float,
+    years_list: list[int],
+) -> tuple[list[str], list[float], list[float], list[float], list[str], list[float]]:
+    labels = [f"{y}年" for y in years_list]
+    monthly_rate = annual_rate / 12.0
+    init_parts, contrib_parts, interest_parts, pmt_texts, totals = [], [], [], [], []
+
+    for y in years_list:
+        months = y * 12
+        fv_initial = initial_pv * ((1 + monthly_rate) ** months)
+        pmt = calculate_monthly_pmt(target_fv, initial_pv, annual_rate, y)
+        total_contrib = pmt * months
+
+        if fv_initial >= target_fv:
+            init_parts.append(fv_initial)
+            contrib_parts.append(0.0)
+            interest_parts.append(0.0)
+            pmt_texts.append("无需定投")
+        else:
+            fv_contrib = (
+                pmt * (((1 + monthly_rate) ** months - 1) / monthly_rate)
+                if monthly_rate > 0
+                else total_contrib
+            )
+            final_val = fv_initial + fv_contrib
+            total_principal = initial_pv + total_contrib
+            interest_gain = max(0.0, final_val - total_principal)
+
+            init_parts.append(initial_pv)
+            contrib_parts.append(total_contrib)
+            interest_parts.append(interest_gain)
+            pmt_texts.append(f"¥{pmt:,.0f}/月")
+
+        totals.append(init_parts[-1] + contrib_parts[-1] + interest_parts[-1])
+
+    return labels, init_parts, contrib_parts, interest_parts, pmt_texts, totals
+
+
+def build_single_rate_breakdown_chart(
+    target_fv: float,
+    initial_pv: float,
+    rate_label: str,
+    annual_rate: float,
     years_list: list[int],
     palette: dict[str, str],
 ) -> go.Figure:
-    """
-    多档年化收益率资金来源拆解（堆叠柱状图 + 目标参考线）。
-    当选中超过 4 档时自动分成 2 行子图；禁用默认主题抢色，显式统一文字对比度。
-    """
+    """默认单档资金来源拆解图。"""
     is_dark = palette["subplot_title"] == "#E2E8F0"
-    n_rates = len(selected_rates)
-    n_rows = 2 if n_rates > 4 else 1
-    n_cols = math.ceil(n_rates / n_rows) if n_rows == 2 else n_rates
-    labels = [f"{y}年" for y in years_list]
+    labels, init_parts, contrib_parts, interest_parts, pmt_texts, totals = (
+        _compute_breakdown_series(target_fv, initial_pv, annual_rate, years_list)
+    )
+    max_y = max([target_fv, *totals])
 
-    subplot_titles = []
-    for rate_label, annual_rate in selected_rates:
-        pmt_5y = calculate_monthly_pmt(target_fv, initial_pv, annual_rate, 5)
-        summary = "免投" if pmt_5y <= 0 else f"5年约{format_compact_pmt(pmt_5y)}"
-        subplot_titles.append(f"{rate_label} · {summary}")
+    custom_hover = [
+        (
+            f"{rate_label} · {lbl}<br>月定投：{pmt_txt}"
+            f"<br>初始本金部分：¥{init_v:,.0f}"
+            f"<br>累计定投：¥{contrib_v:,.0f}"
+            f"<br>复利增值：¥{int_v:,.0f}<extra></extra>"
+        )
+        for lbl, pmt_txt, init_v, contrib_v, int_v in zip(
+            labels, pmt_texts, init_parts, contrib_parts, interest_parts
+        )
+    ]
 
-    if n_rows == 2 and len(subplot_titles) < n_rows * n_cols:
-        subplot_titles.extend([""] * (n_rows * n_cols - len(subplot_titles)))
-
-    fig = make_subplots(
-        rows=n_rows,
-        cols=n_cols,
-        subplot_titles=subplot_titles,
-        shared_yaxes=True,
-        horizontal_spacing=0.09 if n_rows == 2 else 0.07,
-        vertical_spacing=0.24 if n_rows == 2 else 0.10,
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            name="初始本金（超额含复利）",
+            x=labels,
+            y=init_parts,
+            marker_color=palette["init_bar"],
+            hovertemplate=custom_hover,
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            name="累计定投本金",
+            x=labels,
+            y=contrib_parts,
+            marker_color=palette["contrib_bar"],
+            hovertemplate=f"{rate_label} · %{{x}}<br>累计定投：¥%{{y:,.0f}}<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            name="复利增值",
+            x=labels,
+            y=interest_parts,
+            marker_color=palette["interest_bar"],
+            hovertemplate=f"{rate_label} · %{{x}}<br>复利增值：¥%{{y:,.0f}}<extra></extra>",
+        )
     )
 
+    for x_lbl, total_h, pmt_txt in zip(labels, totals, pmt_texts):
+        if pmt_txt == "无需定投":
+            fig.add_annotation(
+                x=x_lbl,
+                y=total_h,
+                text="免投",
+                showarrow=False,
+                yshift=6,
+                font={"size": 11, "color": palette["bar_text"]},
+            )
+
+    fig.add_hline(
+        y=target_fv,
+        line_dash="dash",
+        line_color=palette["target_line"],
+        line_width=1.5,
+    )
+    fig.add_annotation(
+        x=labels[-1],
+        y=target_fv,
+        text=f"目标 ¥{target_fv:,.0f}",
+        showarrow=False,
+        xanchor="right",
+        yshift=14,
+        bgcolor=palette["target_badge"],
+        bordercolor=palette["target_border"],
+        borderwidth=1,
+        borderpad=3,
+        font={"size": 11, "color": palette["target_text"]},
+    )
+
+    pmt_5y = calculate_monthly_pmt(target_fv, initial_pv, annual_rate, 5)
+    summary = "免投" if pmt_5y <= 0 else f"5年约{format_compact_pmt(pmt_5y)}"
+
+    fig.update_layout(
+        template="plotly_dark" if is_dark else "plotly_white",
+        title={
+            "text": f"{rate_label} 年化资金来源拆解（{summary}）",
+            "font": {"size": 14, "color": palette["subplot_title"]},
+            "x": 0,
+        },
+        barmode="stack",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={"color": palette["axis_text"]},
+        height=440,
+        margin={"l": 24, "r": 24, "t": 68, "b": 24},
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.06,
+            "xanchor": "right",
+            "x": 1,
+            "bgcolor": "rgba(0,0,0,0)",
+            "font": {"size": 11, "color": palette["legend_text"]},
+        },
+    )
+    fig.update_xaxes(tickfont={"size": 11, "color": palette["axis_text"]}, showline=False)
+    fig.update_yaxes(
+        gridcolor=palette["grid"],
+        tickformat=",",
+        tickfont={"size": 11, "color": palette["axis_text"]},
+        range=[0, max_y * 1.2],
+    )
+    return fig
+
+
+def build_three_tier_comparison_chart(
+    target_fv: float,
+    initial_pv: float,
+    tiers: list[tuple[str, str, float]],
+    years_list: list[int],
+    palette: dict[str, str],
+) -> go.Figure:
+    """三档对照图（保守 3% / 基准 8% / 进取 12%），单行三列并排。"""
+    is_dark = palette["subplot_title"] == "#E2E8F0"
+    titles = []
+    series_cache = []
     max_y = target_fv
-    for idx, (rate_label, annual_rate) in enumerate(selected_rates):
-        row = (idx // n_cols) + 1 if n_rows == 2 else 1
-        col = (idx % n_cols) + 1 if n_rows == 2 else idx + 1
 
-        monthly_rate = annual_rate / 12.0
-        init_parts, contrib_parts, interest_parts, pmt_texts = [], [], [], []
+    for tier_name, rate_label, annual_rate in tiers:
+        pmt_5y = calculate_monthly_pmt(target_fv, initial_pv, annual_rate, 5)
+        summary = "免投" if pmt_5y <= 0 else f"5年约{format_compact_pmt(pmt_5y)}"
+        titles.append(f"{tier_name} {rate_label} · {summary}")
+        data = _compute_breakdown_series(target_fv, initial_pv, annual_rate, years_list)
+        series_cache.append(data)
+        max_y = max(max_y, max(data[-1]))
 
-        for y in years_list:
-            months = y * 12
-            fv_initial = initial_pv * ((1 + monthly_rate) ** months)
-            pmt = calculate_monthly_pmt(target_fv, initial_pv, annual_rate, y)
-            total_contrib = pmt * months
+    fig = make_subplots(
+        rows=1,
+        cols=len(tiers),
+        subplot_titles=titles,
+        shared_yaxes=True,
+        horizontal_spacing=0.07,
+    )
 
-            if fv_initial >= target_fv:
-                init_parts.append(fv_initial)
-                contrib_parts.append(0.0)
-                interest_parts.append(0.0)
-                pmt_texts.append("无需定投")
-            else:
-                fv_contrib = (
-                    pmt * (((1 + monthly_rate) ** months - 1) / monthly_rate)
-                    if monthly_rate > 0
-                    else total_contrib
-                )
-                final_val = fv_initial + fv_contrib
-                total_principal = initial_pv + total_contrib
-                interest_gain = max(0.0, final_val - total_principal)
+    for idx, ((tier_name, rate_label, _), data) in enumerate(
+        zip(tiers, series_cache), start=1
+    ):
+        labels, init_parts, contrib_parts, interest_parts, pmt_texts, totals = data
+        show_legend = idx == 1
 
-                init_parts.append(initial_pv)
-                contrib_parts.append(total_contrib)
-                interest_parts.append(interest_gain)
-                pmt_texts.append(f"¥{pmt:,.0f}/月")
-
-        totals = [
-            init_parts[i] + contrib_parts[i] + interest_parts[i]
-            for i in range(len(years_list))
-        ]
-        max_y = max(max_y, max(totals))
-
-        show_legend = idx == 0
         custom_hover = [
             (
-                f"{rate_label} · {lbl}<br>月定投：{pmt_txt}"
+                f"{tier_name}({rate_label}) · {lbl}<br>月定投：{pmt_txt}"
                 f"<br>初始本金部分：¥{init_v:,.0f}"
                 f"<br>累计定投：¥{contrib_v:,.0f}"
                 f"<br>复利增值：¥{int_v:,.0f}<extra></extra>"
@@ -245,11 +367,10 @@ def build_multi_rate_breakdown_chart(
                 marker_color=palette["init_bar"],
                 showlegend=show_legend,
                 legendgroup="init",
-                customdata=pmt_texts,
                 hovertemplate=custom_hover,
             ),
-            row=row,
-            col=col,
+            row=1,
+            col=idx,
         )
         fig.add_trace(
             go.Bar(
@@ -261,8 +382,8 @@ def build_multi_rate_breakdown_chart(
                 legendgroup="contrib",
                 hovertemplate=f"{rate_label} · %{{x}}<br>累计定投：¥%{{y:,.0f}}<extra></extra>",
             ),
-            row=row,
-            col=col,
+            row=1,
+            col=idx,
         )
         fig.add_trace(
             go.Bar(
@@ -274,11 +395,10 @@ def build_multi_rate_breakdown_chart(
                 legendgroup="interest",
                 hovertemplate=f"{rate_label} · %{{x}}<br>复利增值：¥%{{y:,.0f}}<extra></extra>",
             ),
-            row=row,
-            col=col,
+            row=1,
+            col=idx,
         )
 
-        # 仅在「无需定投」时补极短标记，其余由悬停展示，减少柱顶拥挤
         for x_lbl, total_h, pmt_txt in zip(labels, totals, pmt_texts):
             if pmt_txt == "无需定投":
                 fig.add_annotation(
@@ -288,54 +408,43 @@ def build_multi_rate_breakdown_chart(
                     showarrow=False,
                     yshift=6,
                     font={"size": 10, "color": palette["bar_text"]},
-                    row=row,
-                    col=col,
+                    row=1,
+                    col=idx,
                 )
 
-    # 先统一所有子图标题颜色（make_subplots 默认生成的 annotations）
     fig.update_annotations(font={"size": 11, "color": palette["subplot_title"]})
 
-    # 每行子图绘制目标金额虚线；标签放最右侧并加适配主题的底色
-    for r in range(1, n_rows + 1):
-        row_slots = [
-            (r - 1) * n_cols + c
-            for c in range(n_cols)
-            if (r - 1) * n_cols + c < n_rates
-        ]
-        if not row_slots:
-            continue
-
-        yref = "y" if r == 1 else f"y{(r - 1) * n_cols + 1}"
-        for slot_idx in row_slots:
-            xref = "x" if slot_idx == 0 else f"x{slot_idx + 1}"
-            fig.add_shape(
-                type="line",
-                xref=xref,
-                yref=yref,
-                x0=-0.5,
-                x1=len(labels) - 0.5,
-                y0=target_fv,
-                y1=target_fv,
-                line={"dash": "dash", "color": palette["target_line"], "width": 1.4},
-            )
-
-        last_slot = row_slots[-1]
-        last_xref = "x" if last_slot == 0 else f"x{last_slot + 1}"
-        fig.add_annotation(
-            xref=last_xref,
+    for idx in range(1, len(tiers) + 1):
+        xref = "x" if idx == 1 else f"x{idx}"
+        yref = "y" if idx == 1 else f"y{idx}"
+        fig.add_shape(
+            type="line",
+            xref=xref,
             yref=yref,
-            x=len(labels) - 0.45,
-            y=target_fv,
-            text=f"目标 ¥{target_fv:,.0f}",
-            showarrow=False,
-            xanchor="right",
-            yshift=14,
-            bgcolor=palette["target_badge"],
-            bordercolor=palette["target_border"],
-            borderwidth=1,
-            borderpad=3,
-            font={"size": 10, "color": palette["target_text"]},
+            x0=-0.5,
+            x1=len(years_list) - 0.5,
+            y0=target_fv,
+            y1=target_fv,
+            line={"dash": "dash", "color": palette["target_line"], "width": 1.3},
         )
+
+    last_xref = f"x{len(tiers)}"
+    last_yref = f"y{len(tiers)}"
+    fig.add_annotation(
+        xref=last_xref,
+        yref=last_yref,
+        x=len(years_list) - 0.55,
+        y=target_fv,
+        text=f"目标 ¥{target_fv:,.0f}",
+        showarrow=False,
+        xanchor="right",
+        yshift=14,
+        bgcolor=palette["target_badge"],
+        bordercolor=palette["target_border"],
+        borderwidth=1,
+        borderpad=3,
+        font={"size": 10, "color": palette["target_text"]},
+    )
 
     fig.update_layout(
         template="plotly_dark" if is_dark else "plotly_white",
@@ -343,22 +452,19 @@ def build_multi_rate_breakdown_chart(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font={"color": palette["axis_text"]},
-        height=780 if n_rows == 2 else 460,
-        margin={"l": 24, "r": 24, "t": 75 if n_rows == 2 else 65, "b": 24},
+        height=440,
+        margin={"l": 24, "r": 24, "t": 72, "b": 24},
         legend={
             "orientation": "h",
             "yanchor": "bottom",
-            "y": 1.10 if n_rows == 2 else 1.14,
+            "y": 1.14,
             "xanchor": "right",
             "x": 1,
             "bgcolor": "rgba(0,0,0,0)",
             "font": {"size": 11, "color": palette["legend_text"]},
         },
     )
-    fig.update_xaxes(
-        tickfont={"size": 10, "color": palette["axis_text"]},
-        showline=False,
-    )
+    fig.update_xaxes(tickfont={"size": 10, "color": palette["axis_text"]}, showline=False)
     fig.update_yaxes(
         gridcolor=palette["grid"],
         tickformat=",",
@@ -526,7 +632,7 @@ df_pmt.index.name = "投资期限"
 # --- 定投矩阵表 ---
 st.subheader("📊 每月定投金额测算表（单位：元）")
 styled_pmt = df_pmt.style.apply(style_pmt_matrix, axis=None).format(
-    {col: format_pmt_cell for col in df_pmt.columns} # type: ignore
+    {col: format_pmt_cell for col in df_pmt.columns}
 )
 st.dataframe(styled_pmt, use_container_width=True)
 
@@ -540,23 +646,49 @@ st.download_button(
     mime="text/csv",
 )
 
-# --- 多档收益率资金来源拆解 ---
-st.subheader("🧱 多档收益率资金来源拆解")
-selected_labels = st.multiselect(
-    "选择要对比的年化收益率（可多选，超过 4 档自动分 2 行）",
-    options=list(rate_map.keys()),
-    default=["5%", "8%", "12%"],
-)
+# --- 资金来源拆解（单档切换与三档对照合并为同一组，避免状态冲突） ---
+st.subheader("🧱 资金来源拆解")
+view_options = [*rate_map.keys(), "三档对照"]
 
-if not selected_labels:
-    st.warning("请至少选择 1 档年化收益率以显示拆解图。")
+if hasattr(st, "segmented_control"):
+    selected_view = st.segmented_control(
+        "选择拆解视图",
+        options=view_options,
+        default="8%",
+    )
 else:
-    ordered_selected = [
-        (lbl, rate_map[lbl]) for lbl in rate_map if lbl in selected_labels
+    selected_view = st.radio(
+        "选择拆解视图",
+        options=view_options,
+        index=view_options.index("8%"),
+        horizontal=True,
+    )
+
+if not selected_view:
+    selected_view = "8%"
+
+if selected_view == "三档对照":
+    tiers = [
+        ("保守", "3%", 0.03),
+        ("基准", "8%", 0.08),
+        ("进取", "12%", 0.12),
     ]
     st.plotly_chart(
-        build_multi_rate_breakdown_chart(
-            target_amount, initial_amount, ordered_selected, years_list, palette
+        build_three_tier_comparison_chart(
+            target_amount, initial_amount, tiers, years_list, palette
+        ),
+        use_container_width=True,
+        theme=None,
+    )
+else:
+    st.plotly_chart(
+        build_single_rate_breakdown_chart(
+            target_amount,
+            initial_amount,
+            selected_view,
+            rate_map[selected_view],
+            years_list,
+            palette,
         ),
         use_container_width=True,
         theme=None,
