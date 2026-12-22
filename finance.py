@@ -25,23 +25,23 @@ def build_pmt_matrix(target_fv: float, initial_pv: float) -> pd.DataFrame:
         ]
         for r in RATES_LIST
     }
-    df = pd.DataFrame(data, index=[f"{y}年" for y in YEARS_LIST])
-    df.index.name = "投资期限"
+    df = pd.DataFrame(data, index=[f"{y}Y" for y in YEARS_LIST])
+    df.index.name = "Horizon"
     return df
 
 
 def format_pmt_cell(val: float) -> str:
-    return "无需定投" if pd.isna(val) else f"{val:,.0f}"
+    return "No PMT needed" if pd.isna(val) else f"{val:,.0f}"
 
 
 def format_compact_pmt(pmt: float) -> str:
     if pmt <= 0:
-        return "免投"
-    return f"¥{pmt / 10_000:.1f}w/m" if pmt >= 10_000 else f"¥{pmt:,.0f}/m"
+        return "None"
+    return f"${pmt / 1_000:.1f}k/mo" if pmt >= 10_000 else f"${pmt:,.0f}/mo"
 
 
 def compute_breakdown_series(target_fv: float, initial_pv: float, annual_rate: float):
-    labels = [f"{y}年" for y in YEARS_LIST]
+    labels = [f"{y}Y" for y in YEARS_LIST]
     r = annual_rate / 12.0
     init_p, contrib_p, interest_p, pmt_texts, totals = [], [], [], [], []
 
@@ -55,13 +55,13 @@ def compute_breakdown_series(target_fv: float, initial_pv: float, annual_rate: f
             init_p.append(fv_init)
             contrib_p.append(0.0)
             interest_p.append(0.0)
-            pmt_texts.append("无需定投")
+            pmt_texts.append("No PMT needed")
         else:
             fv_contrib = contrib if r == 0 else pmt * (((1 + r) ** months - 1) / r)
             init_p.append(initial_pv)
             contrib_p.append(contrib)
             interest_p.append(max(0.0, fv_init + fv_contrib - initial_pv - contrib))
-            pmt_texts.append(f"¥{pmt:,.0f}/月")
+            pmt_texts.append(f"${pmt:,.0f}/mo")
 
         totals.append(init_p[-1] + contrib_p[-1] + interest_p[-1])
 
@@ -69,7 +69,7 @@ def compute_breakdown_series(target_fv: float, initial_pv: float, annual_rate: f
 
 
 def summarize_horizon_metrics(target_fv: float, initial_pv: float, annual_rate: float, horizons=(5, 10, 20)):
-    """返回指定期限的月定投展示值与复利占比 delta 文案。"""
+    """Return monthly contribution and compounding share metrics for given horizons."""
     r = annual_rate / 12.0
     rows = []
     for y in horizons:
@@ -78,7 +78,7 @@ def summarize_horizon_metrics(target_fv: float, initial_pv: float, annual_rate: 
         pmt = calculate_monthly_pmt(target_fv, initial_pv, annual_rate, y)
 
         if fv_init >= target_fv:
-            rows.append((f"{y}年定投", "免投", "复利占比 100%（超额）"))
+            rows.append((f"{y}Y Monthly PMT", "None", "Compounding 100% (Exceeded)"))
             continue
 
         contrib = pmt * months
@@ -86,9 +86,9 @@ def summarize_horizon_metrics(target_fv: float, initial_pv: float, annual_rate: 
         total = fv_init + fv_contrib
         interest = max(0.0, total - initial_pv - contrib)
         ratio = (interest / total * 100) if total > 0 else 0.0
-        rows.append((f"{y}年定投", f"¥{pmt:,.0f}/月", f"复利占比 {ratio:.0f}%"))
+        rows.append((f"{y}Y Monthly PMT", f"${pmt:,.0f}/mo", f"Compounding {ratio:.0f}%"))
     return rows
 
 
 def build_csv_bytes(df_pmt: pd.DataFrame) -> bytes:
-    return df_pmt.round(2).astype(object).where(df_pmt.notna(), "无需定投").to_csv().encode("utf-8-sig")
+    return df_pmt.round(2).astype(object).where(df_pmt.notna(), "No PMT needed").to_csv().encode("utf-8-sig")
