@@ -1,8 +1,42 @@
 import numpy as np
 import pandas as pd
+import streamlit as st
 from matplotlib.colors import LinearSegmentedColormap
 
 TEAL_CMAP = LinearSegmentedColormap.from_list("custom_teal", ["#F0FDFA", "#0F766E"])
+
+
+def inject_teal_theme() -> None:
+    """注入青绿主色 CSS，兼容 Streamlit 新版标题容器。"""
+    st.markdown(
+        """
+        <style>
+        :root { --primary-color: #0F766E; }
+        [data-testid="stHeading"] h1,
+        [data-testid="stHeading"] h3,
+        [data-testid="stHeading"] h1 *,
+        [data-testid="stHeading"] h3 *,
+        h1,
+        h3 {
+            color: #0F766E !important;
+        }
+        [data-testid="stMetricValue"] {
+            color: #0F766E !important;
+        }
+        [data-baseweb="button"][aria-pressed="true"],
+        button[kind="primary"] {
+            background-color: #0F766E !important;
+            border-color: #0F766E !important;
+            color: #FFFFFF !important;
+        }
+        input:focus, [data-baseweb="input"]:focus-within {
+            border-color: #0F766E !important;
+            box-shadow: 0 0 0 1px #0F766E !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def style_pmt_matrix(df: pd.DataFrame) -> pd.DataFrame:

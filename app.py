@@ -1,12 +1,19 @@
 import streamlit as st
 
-from charts import build_single_chart, build_tiers_chart
-from finance import RATE_MAP, THREE_TIERS, build_csv_bytes, build_pmt_matrix, format_pmt_cell
-from theme import style_pmt_matrix
+from charts import build_single_chart
+from finance import (
+    RATE_MAP,
+    build_csv_bytes,
+    build_pmt_matrix,
+    format_pmt_cell,
+    summarize_horizon_metrics,
+)
+from theme import inject_teal_theme, style_pmt_matrix
 
 st.set_page_config(page_title="储蓄与定投助手", page_icon="💰", layout="wide", initial_sidebar_state="collapsed")
 st.session_state.setdefault("target_amount", 500_000.0)
 st.session_state.setdefault("initial_amount", 50_000.0)
+inject_teal_theme()
 
 st.title("储蓄与定投助手")
 st.caption("输入目标金额与初始本金，生成不同投资周期与年化收益率下的每月定投计划表")
@@ -35,9 +42,13 @@ st.dataframe(df_pmt.style.apply(style_pmt_matrix, axis=None).format(format_pmt_c
 st.download_button("📥 下载测算表 (CSV)", build_csv_bytes(df_pmt), f"savings_plan_{int(target)}.csv", "text/csv")
 
 st.subheader("🧱 资金来源拆解")
-view = st.segmented_control("选择拆解视图", [*RATE_MAP.keys(), "三档对照"], default="8%") or "8%"
-fig = build_tiers_chart(target, initial, THREE_TIERS) if view == "三档对照" else build_single_chart(target, initial, view, RATE_MAP[view])
-st.plotly_chart(fig, use_container_width=True)
+rate_label = st.segmented_control("选择年化收益率", list(RATE_MAP.keys()), default="8%") or "8%"
+rate = RATE_MAP[rate_label]
+st.plotly_chart(build_single_chart(target, initial, rate_label, rate), use_container_width=True)
+
+horizon_cols = st.columns(3)
+for col, (label, value, ratio_text) in zip(horizon_cols, summarize_horizon_metrics(target, initial, rate)):
+    col.metric(label, value, ratio_text)
 
 st.divider()
 st.info("期末定投按月复利反推；初始本金滚超目标记为「无需定投 / 免投」。未计入通胀、税费与交易成本。")

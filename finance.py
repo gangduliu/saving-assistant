@@ -4,7 +4,6 @@ import pandas as pd
 YEARS_LIST = [1, 3, 5, 10, 20]
 RATES_LIST = [0.01, 0.03, 0.05, 0.08, 0.10, 0.12, 0.15]
 RATE_MAP = {f"{int(r * 100)}%": r for r in RATES_LIST}
-THREE_TIERS = [("保守", "3%", 0.03), ("基准", "8%", 0.08), ("进取", "12%", 0.12)]
 
 
 def calculate_monthly_pmt(target_fv: float, initial_pv: float, annual_rate: float, years: int) -> float:
@@ -67,6 +66,28 @@ def compute_breakdown_series(target_fv: float, initial_pv: float, annual_rate: f
         totals.append(init_p[-1] + contrib_p[-1] + interest_p[-1])
 
     return labels, init_p, contrib_p, interest_p, pmt_texts, totals
+
+
+def summarize_horizon_metrics(target_fv: float, initial_pv: float, annual_rate: float, horizons=(5, 10, 20)):
+    """返回指定期限的月定投展示值与复利占比 delta 文案。"""
+    r = annual_rate / 12.0
+    rows = []
+    for y in horizons:
+        months = y * 12
+        fv_init = initial_pv * ((1 + r) ** months)
+        pmt = calculate_monthly_pmt(target_fv, initial_pv, annual_rate, y)
+
+        if fv_init >= target_fv:
+            rows.append((f"{y}年定投", "免投", "复利占比 100%（超额）"))
+            continue
+
+        contrib = pmt * months
+        fv_contrib = contrib if r == 0 else pmt * (((1 + r) ** months - 1) / r)
+        total = fv_init + fv_contrib
+        interest = max(0.0, total - initial_pv - contrib)
+        ratio = (interest / total * 100) if total > 0 else 0.0
+        rows.append((f"{y}年定投", f"¥{pmt:,.0f}/月", f"复利占比 {ratio:.0f}%"))
+    return rows
 
 
 def build_csv_bytes(df_pmt: pd.DataFrame) -> bytes:
