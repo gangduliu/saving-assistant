@@ -47,7 +47,12 @@ st.dataframe(df_pmt.style.apply(style_pmt_matrix, axis=None).format(format_pmt_c
 st.download_button("📥 Download Matrix (CSV)", build_csv_bytes(df_pmt), f"savings_plan_{int(target)}.csv", "text/csv")
 
 st.subheader("🧱 Funding Source Breakdown")
-rate_label = st.segmented_control("Select Annual Return", list(RATE_MAP.keys()), default="8%") or "8%"
+rate_label = st.radio(
+    "Select Annual Return",
+    list(RATE_MAP.keys()),
+    index=3,  # default "8%"
+    horizontal=True,
+)
 rate = RATE_MAP[rate_label]
 st.plotly_chart(build_single_chart(target, initial, rate_label, rate), use_container_width=True)
 

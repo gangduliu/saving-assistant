@@ -23,15 +23,13 @@ def inject_teal_theme() -> None:
         [data-testid="stMetricValue"] {
             color: #0F766E !important;
         }
-        [data-baseweb="button"][aria-pressed="true"],
-        button[kind="primary"] {
+        [data-testid="stRadio"] [data-testid="stRadioOption"][data-selected="true"] > span + div > div:first-child {
             background-color: #0F766E !important;
             border-color: #0F766E !important;
-            color: #FFFFFF !important;
         }
-        input:focus, [data-baseweb="input"]:focus-within {
-            border-color: #0F766E !important;
-            box-shadow: 0 0 0 1px #0F766E !important;
+        [data-testid="stRadio"] [data-testid="stRadioOption"][data-selected="true"] [data-testid="stMarkdownContainer"] p {
+            color: #0F766E !important;
+            font-weight: 600 !important;
         }
         </style>
         """,
