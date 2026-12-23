@@ -17,19 +17,19 @@ def _format_total_label(total: int) -> str:
 
 
 def build_single_chart(target_fv: float, initial_pv: float, label: str, rate: float) -> go.Figure:
-    labels, init_p, contrib_p, interest_p, pmt_texts, _ = compute_breakdown_series(target_fv, initial_pv, rate)
+    labels, init_p, contrib_p, interest_p, pmt_texts, totals = compute_breakdown_series(target_fv, initial_pv, rate)
     init_int = [round(v) for v in init_p]
     contrib_int = [round(v) for v in contrib_p]
     interest_int = [round(v) for v in interest_p]
-    totals_int = [i + c + g for i, c, g in zip(init_int, contrib_int, interest_int)]
+    totals_int = [round(v) for v in totals]
 
     hover = [
-        f"{label} · {lbl}<br>Monthly PMT: {pmt}<br>Principal: ${i:,} | Contributions: ${c:,} | Gain: ${g:,}<extra></extra>"
-        for lbl, pmt, i, c, g in zip(labels, pmt_texts, init_int, contrib_int, interest_int)
+        f"{label} · {lbl} · ${tot:,}<br>Monthly PMT: {pmt}<br>Principal: ${i:,} | Contributions: ${c:,} | Gain: ${g:,}<extra></extra>"
+        for lbl, pmt, i, c, g, tot in zip(labels, pmt_texts, init_int, contrib_int, interest_int, totals_int)
     ]
 
     fig = go.Figure()
-    for idx, (name, vals, color) in enumerate(zip(BAR_NAMES, (init_int, contrib_int, interest_int), BAR_COLORS)):
+    for name, vals, color in zip(BAR_NAMES, (init_int, contrib_int, interest_int), BAR_COLORS):
         fig.add_trace(
             go.Bar(
                 name=name,
@@ -37,7 +37,7 @@ def build_single_chart(target_fv: float, initial_pv: float, label: str, rate: fl
                 y=vals,
                 width=0.45,
                 marker_color=color,
-                hovertemplate=hover if idx in [0, 1, 2] else None,
+                hovertemplate=hover,
             )
         )
 
