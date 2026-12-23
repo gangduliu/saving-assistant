@@ -31,6 +31,25 @@ def inject_teal_theme() -> None:
             color: #0F766E !important;
             font-weight: 600 !important;
         }
+        [data-testid="stNumberInput"] [data-testid="stNumberInputContainer"]:focus-within {
+            border-color: #0F766E !important;
+            border-width: 2px;
+        }
+        [data-testid="stNumberInput"] [data-testid="stNumberInputStepDown"]:hover,
+        [data-testid="stNumberInput"] [data-testid="stNumberInputStepUp"]:hover {
+            background-color: #F0FDFA !important;
+            color: #0F766E !important;
+        }
+        [data-testid="stNumberInput"] [data-testid="stNumberInputStepDown"]:focus,
+        [data-testid="stNumberInput"] [data-testid="stNumberInputStepUp"]:focus {
+            background-color: #0F766E !important;
+            color: #FFFFFF !important;
+        }
+        [data-testid="stNumberInput"] [data-testid="stNumberInputStepDown"]:active,
+        [data-testid="stNumberInput"] [data-testid="stNumberInputStepUp"]:active {
+            background-color: #0F766E !important;
+            color: #FFFFFF !important;
+        }
         </style>
         """,
         unsafe_allow_html=True,
