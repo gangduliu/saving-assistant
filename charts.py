@@ -37,27 +37,16 @@ def build_single_chart(target_fv: float, initial_pv: float, label: str, rate: fl
                 y=vals,
                 width=0.45,
                 marker_color=color,
-                hovertemplate=hover if idx == 0 else None,
+                hovertemplate=hover if idx in [0, 1, 2] else None,
             )
-        )
-
-    for x_lbl, tot, pmt in zip(labels, totals_int, pmt_texts):
-        text = "None" if pmt == "No PMT needed" else _format_total_label(tot)
-        fig.add_annotation(
-            x=x_lbl,
-            y=tot,
-            text=text,
-            showarrow=False,
-            yshift=10,
-            font={"size": 12},
         )
 
     fig.add_hline(
         y=target_fv,
         line_dash="dash",
         line_width=1.4,
-        annotation_text=f"Target ${round(target_fv):,}",
-        annotation_position="top right",
+        annotation_text=f"Target {_format_total_label(round(target_fv))}",
+        annotation_position="top",
     )
     pmt_5y = calculate_monthly_pmt(target_fv, initial_pv, rate, 5)
     summary = "None" if pmt_5y <= 0 else f"5Y ~{format_compact_pmt(pmt_5y)}"
@@ -68,8 +57,7 @@ def build_single_chart(target_fv: float, initial_pv: float, label: str, rate: fl
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         height=440,
-        margin={"l": 16, "r": 16, "t": 68, "b": 16},
+        margin={"l": 16, "r": 16, "t": 120, "b": 16},
         legend={"orientation": "h", "y": 1.12, "x": 1, "xanchor": "right"},
     )
-    fig.update_yaxes(tickformat=",", range=[0, max([target_fv, *totals_int]) * 1.24])
     return fig
