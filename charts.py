@@ -44,7 +44,8 @@ def build_single_chart(target_fv: float, initial_pv: float, label: str, rate: fl
     fig.add_hline(
         y=target_fv,
         line_dash="dash",
-        line_width=1.4,
+        line_width=2,
+        line_color="#14B8A6",
         annotation_text=f"Target {_format_total_label(round(target_fv))}",
         annotation_position="top",
     )
