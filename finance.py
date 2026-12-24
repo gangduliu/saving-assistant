@@ -20,8 +20,7 @@ def calculate_monthly_pmt(target_fv: float, initial_pv: float, annual_rate: floa
 def build_pmt_matrix(target_fv: float, initial_pv: float) -> pd.DataFrame:
     data = {
         f"{r * 100:.0f}%": [
-            np.nan if (pmt := calculate_monthly_pmt(target_fv, initial_pv, r, y)) <= 0 else pmt
-            for y in YEARS_LIST
+            calculate_monthly_pmt(target_fv, initial_pv, r, y) for y in YEARS_LIST
         ]
         for r in RATES_LIST
     }
@@ -31,7 +30,7 @@ def build_pmt_matrix(target_fv: float, initial_pv: float) -> pd.DataFrame:
 
 
 def format_pmt_cell(val: float) -> str:
-    return "No PMT needed" if pd.isna(val) else f"{val:,.0f}"
+    return "No PMT needed" if val == 0.0 else f"{val:,.0f}"
 
 
 def format_compact_pmt(pmt: float) -> str:
@@ -91,4 +90,4 @@ def summarize_horizon_metrics(target_fv: float, initial_pv: float, annual_rate: 
 
 
 def build_csv_bytes(df_pmt: pd.DataFrame) -> bytes:
-    return df_pmt.round(2).astype(object).where(df_pmt.notna(), "No PMT needed").to_csv().encode("utf-8-sig")
+    return df_pmt.round(2).astype(object).where(df_pmt != 0.0, "No PMT needed").to_csv().encode("utf-8-sig")

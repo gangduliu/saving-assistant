@@ -3,7 +3,7 @@ import plotly.graph_objects as go
 from finance import calculate_monthly_pmt, compute_breakdown_series, format_compact_pmt
 
 BAR_COLORS = ("#0F766E", "#14B8A6", "#5EEAD4")
-BAR_NAMES = ("Initial Principal", "Total Contributions", "Compounding Gain")
+BAR_NAMES = ("Principal", "Contributions", "Gain")
 
 
 def _format_total_label(total: int) -> str:
